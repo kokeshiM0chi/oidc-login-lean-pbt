@@ -11,6 +11,7 @@ OIDC のログインで使う **文字列の検証** を、**Lean の証明** �
 解説記事（連載「Lean と PBT で確かめる OIDC ログイン」）:
 
 1. [第1回 認証と認可、OIDC のログインの全体像](https://qiita.com/kokeshiM0chi/items/277c399a1b5b936cb0fb)
+2. [第2回 redirect_uri の完全一致と、オープンリダイレクト](https://qiita.com/kokeshiM0chi/items/760999e1e4bc1d580fa9)
 
 Lean の証明が保証するのはモデルについてだけで、Go の実装が正しいかは分かりません。
 そこで、Lean のモデルを実行ファイル（オラクル）にして、Go の PBT から呼び出し、実装の判定と比べます。
