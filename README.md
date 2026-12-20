@@ -31,19 +31,31 @@ cmd/rp/              Go: マルチログインの RP（go-oidc で ID トーク�
 
 ## テストを動かす
 
+必要なもの: Go 1.26 以上、Lean（[elan](https://github.com/leanprover/elan) でインストール。バージョンは `spec/lean-toolchain` で決まる）。
+
 ```console
-$ cd spec && lake build && cd ..   # 定理を証明し、オラクルをビルドする
-$ go test -v ./...                 # 例示テストと、Lean のモデルと比べる PBT
+$ make help    # コマンドの一覧
+$ make check   # Lean の証明と公理の監査、Go の例示テストと PBT をまとめて実行する
+$ make demo    # バグを入れた実装の違反を検出する（失敗するのが正しい）
 ```
+
+| コマンド | 内容 |
+| --- | --- |
+| `make spec` | Lean: 定理を証明し、PBT のオラクルをビルドする |
+| `make audit` | Lean: 定理が使っている公理を表示する（`sorryAx` があれば失敗） |
+| `make test` | Go: 例示テストと、Lean のモデルと比べる PBT |
+| `make demo` | Go: バグを入れた実装を Lean のモデルと比べ、違反を検出する |
+| `make check` | `audit` と `test` をまとめて実行する |
+| `make op-a` / `make op-b` / `make rp` | 学習用の OP と、マルチログインの RP を起動する |
 
 ## ログインを試す
 
 ターミナルを 3 つ開きます。
 
 ```console
-$ go run ./cmd/op -addr :9001 -issuer http://localhost:9001 -name OP-A
-$ go run ./cmd/op -addr :9002 -issuer http://localhost:9002 -name OP-B -user bob -password bob-pass
-$ go run ./cmd/rp -providers op-a=http://localhost:9001,op-b=http://localhost:9002
+$ make op-a
+$ make op-b
+$ make rp
 ```
 
 http://localhost:8080 を開き、OP-A（alice / alice-pass）でログインしたあと、OP-B（bob / bob-pass）でもログインすると、
@@ -73,10 +85,11 @@ sequenceDiagram
 ## 違反を検出するデモ
 
 `validate/demo_test.go` に、`RedirectAllowed` のループバックの比較を `net/url` のパースに書き換えた実装（`redirectAllowedNetURL`）があります。
-`PBT_DEMO=1` を付けて実行すると、PBT がこの実装と Lean のモデルを比べ、判定が食い違う入力を見つけて落ちます。
+`make demo` を実行すると、PBT がこの実装と Lean のモデルを比べ、判定が食い違う入力を見つけて落ちます。
 
 ```console
-$ PBT_DEMO=1 go test -run TestDemo ./validate/
+$ make demo
+PBT_DEMO=1 go test -run TestDemo ./validate/
 --- FAIL: TestDemo_RedirectNetURL_MatchesLean (0.07s)
     validate_test.go:118: [rapid] failed after 2 tests: RedirectAllowed(["http://127.0.0.1/callback"], "http://127.0.0.1/callback?") = true, Lean のモデルは false
 ```
