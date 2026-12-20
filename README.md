@@ -49,10 +49,13 @@ $ make demo    # バグを入れた実装の違反を検出する（失敗する
 | `make spec` | Lean: 定理を証明し、PBT のオラクルをビルドする |
 | `make audit` | Lean: 定理が使っている公理を表示する（`sorryAx` があれば失敗） |
 | `make test` | Go: 例示テストと、Lean のモデルと比べる PBT |
-| `make demo` | Go: バグを入れた実装を Lean のモデルと比べ、違反を検出する |
+| `make demo` | Go: `net/url` に書き換えた redirect_uri の検証の違反を検出する |
+| `make demo-pkce` | Go: `unicode` で書き換えた code_verifier の検証の違反を検出する |
 | `make measure` | URI の生成器を変える前と後で、`demo` のバグを見つけられた回数を数える |
+| `make measure-pkce` | code_verifier の生成器を変える前と後で、`demo-pkce` のバグを見つけられた回数を数える |
 | `make check` | `audit` と `test` をまとめて実行する |
 | `make op-a` / `make op-b` / `make rp` | 学習用の OP と、マルチログインの RP を起動する |
+| `make pkce-demo` | 横取りした認可コードを、code_verifier なしでは引き換えられないことを確かめる（先に `make op-a`） |
 
 ## ログインを試す
 
