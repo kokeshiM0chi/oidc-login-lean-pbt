@@ -49,6 +49,7 @@ $ make demo    # バグを入れた実装の違反を検出する（失敗する
 | `make audit` | Lean: 定理が使っている公理を表示する（`sorryAx` があれば失敗） |
 | `make test` | Go: 例示テストと、Lean のモデルと比べる PBT |
 | `make demo` | Go: バグを入れた実装を Lean のモデルと比べ、違反を検出する |
+| `make measure` | URI の生成器を変える前と後で、`demo` のバグを見つけられた回数を数える |
 | `make check` | `audit` と `test` をまとめて実行する |
 | `make op-a` / `make op-b` / `make rp` | 学習用の OP と、マルチログインの RP を起動する |
 
