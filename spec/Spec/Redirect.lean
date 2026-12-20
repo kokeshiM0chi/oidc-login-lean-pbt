@@ -145,4 +145,59 @@ theorem redirect_loopback_port_only (registered : List String) (u : String)
     obtain ⟨port, rest, h1, h2, h3, h4, h5⟩ := stripPort_changed u.toList hch
     exact ⟨r, hr, port, rest, h1, h2, h3, h4, by rw [← h, h5]⟩
 
+/-! ## 受け付けるべきものは受け付ける
+
+上の 2 つの定理は「危ないものは受け付けない」側だけを言っている。
+何も受け付けない検証でも満たしてしまうので、反対側も証明しておく。 -/
+
+/-- 登録済みの URI そのものは受け付ける。 -/
+theorem redirect_allows_registered (registered : List String) (r : String) (h : r ∈ registered) :
+    redirectAllowed registered r = true := by
+  simp only [redirectAllowed, List.any_eq_true, Bool.or_eq_true, beq_iff_eq]
+  exact ⟨r, h, Or.inl rfl⟩
+
+theorem dropDigits_append (ds rest : List Char) (hd : ∀ c ∈ ds, c.isDigit = true)
+    (hr : pathStart rest = true) : dropDigits (ds ++ rest) = rest := by
+  induction ds with
+  | nil =>
+    cases rest with
+    | nil => rfl
+    | cons c t =>
+      simp only [pathStart, List.isEmpty_cons, List.head?_cons, Bool.false_or, beq_iff_eq,
+        Option.some.injEq] at hr
+      subst hr
+      simp [dropDigits]
+  | cons c ds ih =>
+    simp only [List.mem_cons, forall_eq_or_imp] at hd
+    simp only [List.cons_append, dropDigits, hd.1, ite_true]
+    exact ih hd.2
+
+/-- ループバックの URI として登録したものは、ポート番号（数字 1 文字以上）を付けても受け付ける。 -/
+theorem redirect_allows_loopback_port (registered : List String) (r u : String)
+    (port rest : List Char) (hreg : r ∈ registered)
+    (hp : port ≠ []) (hd : ∀ c ∈ port, c.isDigit = true) (hrest : pathStart rest = true)
+    (hr : r.toList = loopback ++ rest) (hu : u.toList = loopback ++ ':' :: (port ++ rest)) :
+    redirectAllowed registered u = true := by
+  have hpre : loopback.isPrefixOf r.toList = true := by
+    rw [hr]; exact List.isPrefixOf_iff_prefix.mpr (List.prefix_append _ _)
+  have hstrip : stripPort u.toList = r.toList := by
+    obtain ⟨c, cs, rfl⟩ : ∃ c cs, port = c :: cs := by
+      cases port with
+      | nil => exact absurd rfl hp
+      | cons c cs => exact ⟨c, cs, rfl⟩
+    simp only [List.mem_cons, forall_eq_or_imp] at hd
+    have hap : afterPort (c :: (cs ++ rest)) = some rest := by
+      simp [afterPort, hd.1, dropDigits_append cs rest hd.2 hrest, hrest]
+    have hpu : loopback.isPrefixOf u.toList = true := by
+      rw [hu]; exact List.isPrefixOf_iff_prefix.mpr (List.prefix_append _ _)
+    have hdrop : u.toList.drop loopback.length = ':' :: (c :: (cs ++ rest)) := by
+      rw [hu]; simp
+    unfold stripPort
+    rw [ite_eq_left hpu]
+    dsimp only
+    rw [hdrop]
+    simp [hap, hr]
+  simp only [redirectAllowed, List.any_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true]
+  exact ⟨r, hreg, Or.inr ⟨hpre, hstrip⟩⟩
+
 end Spec

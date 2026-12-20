@@ -19,7 +19,7 @@ Lean の証明が保証するのはモデルについてだけで、Go の実装
 
 | 検証 | 仕様 | Lean の定理 | Go の関数 |
 | --- | --- | --- | --- |
-| redirect_uri（OP） | 登録済みの URI と完全一致するときだけ受け付ける。ループバック `http://127.0.0.1` だけはポート番号が違ってもよい（RFC 8252 7.3） | `redirect_exact_unless_loopback`: ループバック以外は完全一致しか受け付けない<br>`redirect_loopback_port_only`: 完全一致しないのに受け付けるのは、ポート番号だけが違うときに限る | `validate.RedirectAllowed` |
+| redirect_uri（OP） | 登録済みの URI と完全一致するときだけ受け付ける。ループバック `http://127.0.0.1` だけはポート番号が違ってもよい（RFC 8252 7.3） | `redirect_exact_unless_loopback`: ループバック以外は完全一致しか受け付けない<br>`redirect_loopback_port_only`: 完全一致しないのに受け付けるのは、ポート番号だけが違うときに限る<br>`redirect_allows_registered`、`redirect_allows_loopback_port`: 登録済みの URI と、ループバックにポート番号を付けた URI は受け付ける | `validate.RedirectAllowed` |
 | PKCE の code_verifier（OP） | 43〜128 文字で、英数字と `-._~` だけ（RFC 7636 4.1） | `validVerifier_iff`、`validVerifier_ascii`: 通る文字列はすべて ASCII | `validate.VerifierValid` |
 | コールバックの state と iss（RP） | state が一致する進行中のログインを探し、iss がそのログインを始めた OP の issuer と一致するときだけ受け付ける（RFC 9207。マルチログインでの mix-up 攻撃の対策） | `resolveCallback_sound`、`resolveCallback_rejects_other_issuer` | `validate.ResolveCallback` |
 
