@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # 1. Lean: 仕様（モデル）の定理を証明し、PBT のオラクルをビルドする
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: spec
+          test: false
+          lint: false
+      - name: 定理が sorry に頼っていないことを確かめる
+        working-directory: spec
+        run: |
+          lake env lean Audit.lean | tee audit.txt
+          if grep -q sorryAx audit.txt; then exit 1; fi
+
+      # 2. Go: 例示テストと、Lean のモデルと比べる PBT
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -v ./...

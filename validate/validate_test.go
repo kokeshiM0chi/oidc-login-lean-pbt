@@ -1,0 +1,186 @@
+package validate
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"pgregory.net/rapid"
+)
+
+// ---- 例示テスト ----
+
+var registered = []string{
+	"https://app.example.com/callback",
+	"http://localhost:8080/callback",
+	"http://127.0.0.1/callback",
+}
+
+func TestRedirectAllowed_Examples(t *testing.T) {
+	cases := []struct {
+		uri  string
+		want bool
+	}{
+		{"https://app.example.com/callback", true},
+		{"http://localhost:8080/callback", true},
+		{"http://127.0.0.1:51234/callback", true}, // ループバックはポートが違ってもよい
+		{"https://app.example.com/callback/", false},
+		{"https://app.example.com.evil.com/callback", false},
+		{"http://localhost:9999/callback", false}, // localhost はループバックの例外の対象外
+		{"http://127.0.0.1:80@evil.com/callback", false},
+	}
+	for _, c := range cases {
+		if got := RedirectAllowed(registered, c.uri); got != c.want {
+			t.Errorf("RedirectAllowed(%q) = %v, want %v", c.uri, got, c.want)
+		}
+	}
+}
+
+func TestVerifierValid_Examples(t *testing.T) {
+	cases := []struct {
+		v    string
+		want bool
+	}{
+		{strings.Repeat("a", 43), true},
+		{strings.Repeat("a", 42), false},
+		{strings.Repeat("a", 128), true},
+		{strings.Repeat("a", 129), false},
+		{"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", true}, // RFC 7636 付録 B の例
+		{strings.Repeat("a", 42) + "+", false},
+	}
+	for _, c := range cases {
+		if got := VerifierValid(c.v); got != c.want {
+			t.Errorf("VerifierValid(%q) = %v, want %v", c.v, got, c.want)
+		}
+	}
+}
+
+func TestS256_RFC7636Example(t *testing.T) {
+	// RFC 7636 付録 B
+	if got := S256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"); got != "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" {
+		t.Fatalf("S256 = %s", got)
+	}
+}
+
+// ---- プロパティベーステスト（Lean のモデルと比べる） ----
+
+// 登録済みの URI の候補。
+var registeredPool = []string{
+	"https://app.example.com/callback",
+	"http://localhost:8080/callback",
+	"http://127.0.0.1/callback",
+	"http://127.0.0.1",
+	"http://127.0.0.1:8080/callback",
+}
+
+// uriParts は、URI を部品に分けたもの。scheme + user + host + port + path + query の順に並べる。
+type uriParts struct {
+	scheme, host, port, path string
+}
+
+var poolParts = map[string]uriParts{
+	"https://app.example.com/callback": {"https://", "app.example.com", "", "/callback"},
+	"http://localhost:8080/callback":   {"http://", "localhost", ":8080", "/callback"},
+	"http://127.0.0.1/callback":        {"http://", "127.0.0.1", "", "/callback"},
+	"http://127.0.0.1":                 {"http://", "127.0.0.1", "", ""},
+	"http://127.0.0.1:8080/callback":   {"http://", "127.0.0.1", ":8080", "/callback"},
+}
+
+// keepOr は、元の部品をそのまま使うか、紛らわしい部品に変える。
+func keepOr(orig string, variants ...string) *rapid.Generator[string] {
+	return rapid.OneOf(rapid.Just(orig), rapid.Just(orig), rapid.SampledFrom(variants))
+}
+
+// genURI は、登録済みの URI を少しだけ変えた、紛らわしい URI を作る。
+// ときどき、まったくランダムな文字列も混ぜる。
+func genURI(regs []string) *rapid.Generator[string] {
+	near := rapid.Custom(func(t *rapid.T) string {
+		pool := regs
+		if len(pool) == 0 {
+			pool = registeredPool
+		}
+		b := poolParts[rapid.SampledFrom(pool).Draw(t, "base")]
+		scheme := keepOr(b.scheme, "https://", "http://", "HTTP://", "http:/", "").Draw(t, "scheme")
+		user := keepOr("", "evil@", "a:b@").Draw(t, "user")
+		host := keepOr(b.host, "APP.example.com", "app.example.com.evil.com", "127.0.0.1.evil.com",
+			"127.0.0.2", "localhost", "[::1]", "evil.com").Draw(t, "host")
+		port := keepOr(b.port, "", ":", ":0", ":80", ":8080", ":51234", ":65536", ":8a", ":80@evil.com").Draw(t, "port")
+		path := keepOr(b.path, "", "/", "/callback/", "/Callback", "/callback/../x", "/%63allback", "//evil.com").Draw(t, "path")
+		query := keepOr("", "?", "?next=https://evil.com", "#frag").Draw(t, "query")
+		return scheme + user + host + port + path + query
+	})
+	random := rapid.StringMatching(`[ -~]{0,40}`)
+	return rapid.OneOf(near, near, near, random)
+}
+
+func TestRedirectAllowed_MatchesLean(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		regs := rapid.SliceOfNDistinct(rapid.SampledFrom(registeredPool), 0, 3, rapid.ID).Draw(t, "registered")
+		uri := genURI(regs).Draw(t, "uri")
+		got := RedirectAllowed(regs, uri)
+		want := ask(t, append([]string{"redirect", uri}, regs...)...) == "true"
+		if got != want {
+			t.Fatalf("RedirectAllowed(%q, %q) = %v, Lean のモデルは %v", regs, uri, got, want)
+		}
+	})
+}
+
+// code_verifier の生成器: unreserved な文字に、紛らわしい文字（"+" "/" "=" 空白、非 ASCII）を混ぜる。
+func genVerifier() *rapid.Generator[string] {
+	chars := rapid.OneOf(
+		rapid.RuneFrom([]rune("ABCXYZabcxyz0189-._~")),
+		rapid.RuneFrom([]rune("+/= é日ａ")),
+	)
+	return rapid.StringOfN(chars, 0, 140, -1)
+}
+
+func TestVerifierValid_MatchesLean(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		v := genVerifier().Draw(t, "verifier")
+		got := VerifierValid(v)
+		want := ask(t, "verifier", v) == "true"
+		if got != want {
+			t.Fatalf("VerifierValid(%q)（%d 文字、%d バイト）= %v, Lean のモデルは %v", v, len([]rune(v)), len(v), got, want)
+		}
+	})
+}
+
+func TestResolveCallback_MatchesLean(t *testing.T) {
+	states := []string{"", "s1", "s2", "S1"}
+	issuers := []string{"http://localhost:9001", "http://localhost:9002", "http://localhost:9001/"}
+	rapid.Check(t, func(t *rapid.T) {
+		pending := rapid.SliceOfN(rapid.Custom(func(t *rapid.T) Pending {
+			return Pending{
+				State:  rapid.SampledFrom(states).Draw(t, "state"),
+				Issuer: rapid.SampledFrom(issuers).Draw(t, "issuer"),
+			}
+		}), 0, 4).Draw(t, "pending")
+		state := rapid.SampledFrom(states).Draw(t, "callback state")
+		iss := rapid.SampledFrom(issuers).Draw(t, "callback iss")
+
+		fields := []string{"callback", state, iss}
+		for _, p := range pending {
+			fields = append(fields, p.State, p.Issuer)
+		}
+		want := ask(t, fields...)
+		got := "none"
+		if i, ok := ResolveCallback(pending, state, iss); ok {
+			got = strconv.Itoa(i)
+		}
+		if got != want {
+			t.Fatalf("ResolveCallback(%v, %q, %q) = %s, Lean のモデルは %s", pending, state, iss, got, want)
+		}
+	})
+}
+
+// ---- プロパティベーステスト（Go の実装だけで確かめる） ----
+
+// 形式の正しい code_verifier から作った code_challenge は、形式が正しい。
+func TestS256_ChallengeValid(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		v := rapid.StringOfN(rapid.RuneFrom([]rune("ABCXYZabcxyz0189-._~")), 43, 128, -1).Draw(t, "verifier")
+		if c := S256(v); !ChallengeValid(c) {
+			t.Fatalf("S256(%q) = %q は形式が正しくない", v, c)
+		}
+	})
+}

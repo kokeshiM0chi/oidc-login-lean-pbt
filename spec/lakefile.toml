@@ -1,0 +1,14 @@
+name = "spec"
+version = "0.1.0"
+defaultTargets = ["Spec", "oracle"]
+
+[leanOptions]
+autoImplicit = false
+warningAsError = true
+
+[[lean_lib]]
+name = "Spec"
+
+[[lean_exe]]
+name = "oracle"
+root = "Main"

@@ -1,0 +1,85 @@
+# oidc-login-lean-pbt
+
+OIDC のログインで使う **文字列の検証** を、**Lean の証明** と **Go のプロパティベーステスト（PBT）** の両方で確かめる例です。
+複数の OP（IdP）のアカウントを 1 つのセッションにつなげる **マルチログイン** の RP と、学習用の最小の OP も入っています。
+
+| 役割 | 何を確かめるか |
+| --- | --- |
+| Lean（`spec/`） | 検証の **仕様（モデル）** が、どんな文字列に対しても安全な性質を満たすことを証明する |
+| Go の PBT（`validate/*_test.go`） | Go の **実装** が、ランダムに作った紛らわしい入力で、Lean のモデルと同じ判定をするかを確かめる |
+
+Lean の証明が保証するのはモデルについてだけで、Go の実装が正しいかは分かりません。
+そこで、Lean のモデルを実行ファイル（オラクル）にして、Go の PBT から呼び出し、実装の判定と比べます。
+
+## 検証している文字列
+
+| 検証 | 仕様 | Lean の定理 | Go の関数 |
+| --- | --- | --- | --- |
+| redirect_uri（OP） | 登録済みの URI と完全一致するときだけ受け付ける。ループバック `http://127.0.0.1` だけはポート番号が違ってもよい（RFC 8252 7.3） | `redirect_exact_unless_loopback`: ループバック以外は完全一致しか受け付けない<br>`redirect_loopback_port_only`: 完全一致しないのに受け付けるのは、ポート番号だけが違うときに限る | `validate.RedirectAllowed` |
+| PKCE の code_verifier（OP） | 43〜128 文字で、英数字と `-._~` だけ（RFC 7636 4.1） | `validVerifier_iff`、`validVerifier_ascii`: 通る文字列はすべて ASCII | `validate.VerifierValid` |
+| コールバックの state と iss（RP） | state が一致する進行中のログインを探し、iss がそのログインを始めた OP の issuer と一致するときだけ受け付ける（RFC 9207。マルチログインでの mix-up 攻撃の対策） | `resolveCallback_sound`、`resolveCallback_rejects_other_issuer` | `validate.ResolveCallback` |
+
+## 構成
+
+```
+spec/                Lean: モデル（Spec/*.lean）、定理、オラクル（Main.lean）、公理の監査（Audit.lean）
+validate/            Go: 検証の実装と、Lean のオラクルと比べる PBT
+cmd/op/              Go: 学習用の最小の OP（認可コードフロー + PKCE、ID トークンは RS256）
+cmd/rp/              Go: マルチログインの RP（go-oidc で ID トークンを検証）
+.github/workflows/   CI: Lean の証明 → 公理の監査 → Go のテスト
+```
+
+## テストを動かす
+
+```console
+$ cd spec && lake build && cd ..   # 定理を証明し、オラクルをビルドする
+$ go test -v ./...                 # 例示テストと、Lean のモデルと比べる PBT
+```
+
+## ログインを試す
+
+ターミナルを 3 つ開きます。
+
+```console
+$ go run ./cmd/op -addr :9001 -issuer http://localhost:9001 -name OP-A
+$ go run ./cmd/op -addr :9002 -issuer http://localhost:9002 -name OP-B -user bob -password bob-pass
+$ go run ./cmd/rp -providers op-a=http://localhost:9001,op-b=http://localhost:9002
+```
+
+http://localhost:8080 を開き、OP-A（alice / alice-pass）でログインしたあと、OP-B（bob / bob-pass）でもログインすると、
+2 つのアカウントが 1 つのセッションにつながります。
+
+```mermaid
+sequenceDiagram
+  participant B as ブラウザ
+  participant RP as RP (:8080)
+  participant OP as OP-A (:9001)
+  B->>RP: /login?provider=op-a
+  Note over RP: state, nonce, code_verifier を作り、<br/>「state と OP-A の issuer」を保存
+  RP->>B: OP-A の /authorize へ（code_challenge = S256(code_verifier)）
+  B->>OP: /authorize
+  Note over OP: redirect_uri と code_challenge を検証
+  OP->>B: ログイン画面
+  B->>OP: ユーザー名とパスワード
+  OP->>B: redirect_uri へ（code, state, iss）
+  B->>RP: /callback?code&state&iss
+  Note over RP: state と iss を照合（ResolveCallback）
+  RP->>OP: /token（code, code_verifier）
+  Note over OP: S256(code_verifier) = code_challenge を検証
+  OP->>RP: ID トークン
+  Note over RP: 署名・iss・aud・exp・nonce を検証し、アカウントをつなぐ
+```
+
+## バグを入れた PR の例
+
+ブランチ `pr/redirect-net-url` は、`RedirectAllowed` を `net/url` でパースして比べるように書き換えた PR です。
+
+- Lean の証明はモデルについてなので、**ビルドは通ります**。
+- Go の PBT が、Lean のモデルと判定が食い違う入力を見つけて **落ちます**。例えば `http://127.0.0.1/callback?` を、
+  モデルは拒否しますが、`net/url` で比べるとパスが同じなので受け付けてしまいます。
+
+## このリポジトリが保証しないこと
+
+- 保証しているのは、上の表の検証だけです。アプリ全体が安全になるわけではありません（セッション管理、CSRF、鍵の管理などは対象外）。
+- OP と RP は学習用です。データはメモリに置き、OP のユーザーは 1 人だけです。本番では使わないでください。
+- 実在の OP には、コールバックに `iss` を付けないもの（RFC 9207 に未対応）もあります。その場合は、OP ごとに別の redirect_uri を使うなど、別の方法で mix-up を防ぎます。
