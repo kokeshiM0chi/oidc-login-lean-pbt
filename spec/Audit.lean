@@ -10,3 +10,4 @@ import Spec
 #print axioms Spec.redirect_allows_loopback_port
 #print axioms Spec.resolveCallback_sound
 #print axioms Spec.resolveCallback_rejects_other_issuer
+#print axioms Spec.resolveCallback_rejects_missing_iss

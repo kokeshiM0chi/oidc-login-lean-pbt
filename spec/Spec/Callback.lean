@@ -50,4 +50,15 @@ theorem resolveCallback_rejects_other_issuer (p : Pending) (iss : String) (h : p
     resolveCallback [p] p.state iss = none := by
   simp [resolveCallback, h]
 
+/-- どのログインも issuer が空でなければ、`iss` を付けずに来たコールバックは受け付けない。
+（RFC 9207 に対応した OP だけを使うなら、`iss` のない応答は拒否しなければならない） -/
+theorem resolveCallback_rejects_missing_iss (ps : List Pending) (state : String)
+    (h : ∀ p ∈ ps, p.issuer ≠ "") :
+    resolveCallback ps state "" = none := by
+  cases hr : resolveCallback ps state "" with
+  | none => rfl
+  | some k =>
+    obtain ⟨p, hp, _, _, hi⟩ := resolveCallback_sound ps state "" k hr
+    exact absurd hi (h p (List.mem_of_getElem? hp))
+
 end Spec

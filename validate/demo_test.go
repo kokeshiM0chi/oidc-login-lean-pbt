@@ -13,6 +13,7 @@ import (
 //
 //	PBT_DEMO=1 go test -run TestDemo_Redirect ./validate/   # make demo
 //	PBT_DEMO=1 go test -run TestDemo_Verifier ./validate/   # make demo-pkce
+//	PBT_DEMO=1 go test -run TestDemo_Callback ./validate/   # make demo-callback
 
 // redirectAllowedNetURL は、RedirectAllowed のループバックの比較を、
 // 文字列の切り出しから net/url のパースに書き換えたもの（ホストとパスだけを比べ、ポートは見ない）。
@@ -66,4 +67,25 @@ func TestDemo_VerifierUnicode_MatchesLean(t *testing.T) {
 		t.Skip("PBT_DEMO=1 で実行すると、Lean のモデルとの食い違いが表示される")
 	}
 	checkVerifierMatchesLean(t, verifierValidUnicode)
+}
+
+// resolveCallbackOptionalIss は、ResolveCallback を「iss が付いていなければ、iss の照合を飛ばす」ように書き換えたもの。
+// RFC 9207 に対応していない OP との互換性のつもりで入れがちな分岐。
+func resolveCallbackOptionalIss(pending []Pending, state, iss string) (int, bool) {
+	for i, p := range pending {
+		if p.State == state {
+			if p.State != "" && (iss == "" || p.Issuer == iss) {
+				return i, true
+			}
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+func TestDemo_CallbackOptionalIss_MatchesLean(t *testing.T) {
+	if os.Getenv("PBT_DEMO") == "" {
+		t.Skip("PBT_DEMO=1 で実行すると、Lean のモデルとの食い違いが表示される")
+	}
+	checkCallbackMatchesLean(t, resolveCallbackOptionalIss)
 }

@@ -1,6 +1,6 @@
 # よく使うコマンド。make help で一覧を表示する。
 
-.PHONY: help spec audit test demo demo-pkce measure measure-pkce check op-a op-b rp pkce-demo
+.PHONY: help spec audit test demo demo-pkce demo-callback measure measure-pkce check op-a op-b rp pkce-demo mixup-demo
 
 help: ## コマンドの一覧
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -21,6 +21,10 @@ demo: spec ## Go: net/url に書き換えた redirect_uri の検証の違反を�
 
 demo-pkce: spec ## Go: unicode で書き換えた code_verifier の検証の違反を検出する（失敗するのが正しい）
 	-PBT_DEMO=1 go test -run TestDemo_Verifier ./validate/
+	@rm -rf validate/testdata
+
+demo-callback: spec ## Go: iss がなければ照合を飛ばすコールバックの照合の違反を検出する（失敗するのが正しい）
+	-PBT_DEMO=1 go test -run TestDemo_Callback ./validate/
 	@rm -rf validate/testdata
 
 measure: spec ## Go: URI の生成器を変える前と後で、demo のバグを見つけられた回数を数える（シード 1〜50）
@@ -48,3 +52,6 @@ rp: ## マルチログインの RP を :8080 で起動する（先に op-a と o
 
 pkce-demo: ## 横取りした認可コードを、code_verifier なしでは引き換えられないことを確かめる（先に op-a を起動しておく）
 	go run ./cmd/pkce-demo
+
+mixup-demo: ## mix-up 攻撃の応答を RP が拒否することを確かめる（先に op-a、op-b、rp を起動しておく）
+	go run ./cmd/mixup-demo

@@ -23,7 +23,7 @@ Lean の証明が保証するのはモデルについてだけで、Go の実装
 | --- | --- | --- | --- |
 | redirect_uri（OP） | 登録済みの URI と完全一致するときだけ受け付ける。ループバック `http://127.0.0.1` だけはポート番号が違ってもよい（RFC 8252 7.3） | `redirect_exact_unless_loopback`: ループバック以外は完全一致しか受け付けない<br>`redirect_loopback_port_only`: 完全一致しないのに受け付けるのは、ポート番号だけが違うときに限る<br>`redirect_allows_registered`、`redirect_allows_loopback_port`: 登録済みの URI と、ループバックにポート番号を付けた URI は受け付ける | `validate.RedirectAllowed` |
 | PKCE の code_verifier（OP） | 43〜128 文字で、英数字と `-._~` だけ（RFC 7636 4.1） | `validVerifier_iff`、`validVerifier_ascii`: 通る文字列はすべて ASCII | `validate.VerifierValid` |
-| コールバックの state と iss（RP） | state が一致する進行中のログインを探し、iss がそのログインを始めた OP の issuer と一致するときだけ受け付ける（RFC 9207。マルチログインでの mix-up 攻撃の対策） | `resolveCallback_sound`、`resolveCallback_rejects_other_issuer` | `validate.ResolveCallback` |
+| コールバックの state と iss（RP） | state が一致する進行中のログインを探し、iss がそのログインを始めた OP の issuer と一致するときだけ受け付ける（RFC 9207。マルチログインでの mix-up 攻撃の対策） | `resolveCallback_sound`、`resolveCallback_rejects_other_issuer`、`resolveCallback_rejects_missing_iss` | `validate.ResolveCallback` |
 
 ## 構成
 
@@ -52,11 +52,13 @@ $ make demo    # バグを入れた実装の違反を検出する（失敗する
 | `make test` | Go: 例示テストと、Lean のモデルと比べる PBT |
 | `make demo` | Go: `net/url` に書き換えた redirect_uri の検証の違反を検出する |
 | `make demo-pkce` | Go: `unicode` で書き換えた code_verifier の検証の違反を検出する |
+| `make demo-callback` | Go: iss がなければ照合を飛ばすように書き換えたコールバックの照合の違反を検出する |
 | `make measure` | URI の生成器を変える前と後で、`demo` のバグを見つけられた回数を数える |
 | `make measure-pkce` | code_verifier の生成器を変える前と後で、`demo-pkce` のバグを見つけられた回数を数える |
 | `make check` | `audit` と `test` をまとめて実行する |
 | `make op-a` / `make op-b` / `make rp` | 学習用の OP と、マルチログインの RP を起動する |
 | `make pkce-demo` | 横取りした認可コードを、code_verifier なしでは引き換えられないことを確かめる（先に `make op-a`） |
+| `make mixup-demo` | mix-up 攻撃の応答を、RP が拒否することを確かめる（先に `make op-a`、`make op-b`、`make rp`） |
 
 ## ログインを試す
 
