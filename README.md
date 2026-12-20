@@ -26,7 +26,7 @@ spec/                Lean: モデル（Spec/*.lean）、定理、オラクル（
 validate/            Go: 検証の実装と、Lean のオラクルと比べる PBT
 cmd/op/              Go: 学習用の最小の OP（認可コードフロー + PKCE、ID トークンは RS256）
 cmd/rp/              Go: マルチログインの RP（go-oidc で ID トークンを検証）
-.github/workflows/   CI: Lean の証明 → 公理の監査 → Go のテスト
+.github/workflows/   CI: Lean の証明 → 公理の監査 → Go のテスト（main の確認用）
 ```
 
 ## テストを動かす
@@ -70,13 +70,19 @@ sequenceDiagram
   Note over RP: 署名・iss・aud・exp・nonce を検証し、アカウントをつなぐ
 ```
 
-## バグを入れた PR の例
+## 違反を検出するデモ
 
-ブランチ `pr/redirect-net-url` は、`RedirectAllowed` を `net/url` でパースして比べるように書き換えた PR です。
+`validate/demo_test.go` に、`RedirectAllowed` のループバックの比較を `net/url` のパースに書き換えた実装（`redirectAllowedNetURL`）があります。
+`PBT_DEMO=1` を付けて実行すると、PBT がこの実装と Lean のモデルを比べ、判定が食い違う入力を見つけて落ちます。
 
-- Lean の証明はモデルについてなので、**ビルドは通ります**。
-- Go の PBT が、Lean のモデルと判定が食い違う入力を見つけて **落ちます**。例えば `http://127.0.0.1/callback?` を、
-  モデルは拒否しますが、`net/url` で比べるとパスが同じなので受け付けてしまいます。
+```console
+$ PBT_DEMO=1 go test -run TestDemo ./validate/
+--- FAIL: TestDemo_RedirectNetURL_MatchesLean (0.07s)
+    validate_test.go:118: [rapid] failed after 2 tests: RedirectAllowed(["http://127.0.0.1/callback"], "http://127.0.0.1/callback?") = true, Lean のモデルは false
+```
+
+- Lean の証明はモデルについてなので、実装を書き換えても証明はそのまま通ります。
+- `http://127.0.0.1/callback?` を、モデルは拒否しますが、`net/url` で比べるとパスが同じなので受け付けてしまいます。
 
 ## このリポジトリが保証しないこと
 

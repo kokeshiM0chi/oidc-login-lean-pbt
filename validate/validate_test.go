@@ -113,16 +113,21 @@ func genURI(regs []string) *rapid.Generator[string] {
 	return rapid.OneOf(near, near, near, random)
 }
 
-func TestRedirectAllowed_MatchesLean(t *testing.T) {
+// checkRedirectMatchesLean は、redirect_uri の検証の実装 allowed が、Lean のモデルと同じ判定をするかを確かめる。
+func checkRedirectMatchesLean(t *testing.T, allowed func([]string, string) bool) {
 	rapid.Check(t, func(t *rapid.T) {
 		regs := rapid.SliceOfNDistinct(rapid.SampledFrom(registeredPool), 0, 3, rapid.ID).Draw(t, "registered")
 		uri := genURI(regs).Draw(t, "uri")
-		got := RedirectAllowed(regs, uri)
+		got := allowed(regs, uri)
 		want := ask(t, append([]string{"redirect", uri}, regs...)...) == "true"
 		if got != want {
 			t.Fatalf("RedirectAllowed(%q, %q) = %v, Lean のモデルは %v", regs, uri, got, want)
 		}
 	})
+}
+
+func TestRedirectAllowed_MatchesLean(t *testing.T) {
+	checkRedirectMatchesLean(t, RedirectAllowed)
 }
 
 // code_verifier の生成器: unreserved な文字に、紛らわしい文字（"+" "/" "=" 空白、非 ASCII）を混ぜる。
